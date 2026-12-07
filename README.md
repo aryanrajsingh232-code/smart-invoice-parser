@@ -51,6 +51,18 @@ smart-invoice-parser/
 └── README.md
 ```
 
+## 💎 Monetization (freemium SaaS)
+Built-in billing layer with **zero paid dependency** — runs entirely on free,
+open-source OCR, so there's no per-invoice cost to you:
+- **Free**: 15 invoices/month · RapidOCR · JSON/CSV
+- **Pro (₹499/mo)**: 500 invoices · all engines · Excel · batch · analytics
+- **Business (₹1999/mo)**: unlimited · API · integrations
+
+Usage is tracked per user (email) in SQLite with monthly quotas. Payments use
+**Razorpay** (free to set up, small fee only per successful payment) — set
+`RAZORPAY_PAYMENT_LINK_PRO` / `RAZORPAY_PAYMENT_LINK_BUSINESS` (or API keys) to
+enable real checkout; until then upgrade buttons run in demo mode.
+
 ## 🛣️ Roadmap / Ideas to extend
 - [ ] Replace regex heuristics with an **LLM** (e.g. extract JSON with a prompt) for messy invoices
 - [ ] Add a **layout model** (LayoutLMv3 / Donut) for key-value extraction

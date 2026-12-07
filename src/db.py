@@ -45,6 +45,26 @@ def init_db():
             )
             """
         )
+        # per-user billing: plan + monthly usage
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                email TEXT PRIMARY KEY,
+                plan TEXT DEFAULT 'free',
+                created_at TEXT
+            )
+            """
+        )
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS usage (
+                email TEXT,
+                month TEXT,
+                count INTEGER DEFAULT 0,
+                PRIMARY KEY (email, month)
+            )
+            """
+        )
 
 
 def save_invoice(inv: Dict, source_file: str = "", status: str = "",
@@ -106,3 +126,43 @@ def stats() -> Dict:
             "COALESCE(SUM(tax),0) tax FROM invoices"
         ).fetchone()
         return {"count": row["n"], "total": row["total"], "tax": row["tax"]}
+
+
+# ───────────────────────────────────────────────────────── billing / usage ──
+def _this_month() -> str:
+    return datetime.now().strftime("%Y-%m")
+
+
+def get_plan(email: str) -> str:
+    init_db()
+    with _conn() as c:
+        c.execute("INSERT OR IGNORE INTO users (email, plan, created_at) VALUES (?,?,?)",
+                  (email, "free", datetime.now().isoformat(timespec="seconds")))
+        row = c.execute("SELECT plan FROM users WHERE email=?", (email,)).fetchone()
+        return row["plan"] if row else "free"
+
+
+def set_plan(email: str, plan: str):
+    init_db()
+    with _conn() as c:
+        c.execute("INSERT INTO users (email, plan, created_at) VALUES (?,?,?) "
+                  "ON CONFLICT(email) DO UPDATE SET plan=excluded.plan",
+                  (email, plan, datetime.now().isoformat(timespec="seconds")))
+
+
+def get_usage(email: str) -> int:
+    init_db()
+    with _conn() as c:
+        row = c.execute("SELECT count FROM usage WHERE email=? AND month=?",
+                        (email, _this_month())).fetchone()
+        return row["count"] if row else 0
+
+
+def add_usage(email: str, n: int = 1):
+    init_db()
+    with _conn() as c:
+        c.execute(
+            "INSERT INTO usage (email, month, count) VALUES (?,?,?) "
+            "ON CONFLICT(email, month) DO UPDATE SET count = count + ?",
+            (email, _this_month(), n, n),
+        )

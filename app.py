@@ -18,7 +18,7 @@ from src.utils import load_images, draw_boxes, preprocess, make_iq_avatar
 from src.validate import validate
 from src.assistant import answer as iq_answer, GREETING
 from src.llm_extract import parse_invoice_llm, llm_available
-from src import db
+from src import db, billing
 
 UPLOAD_TYPES = ["png", "jpg", "jpeg", "bmp", "webp", "tiff", "pdf"]
 
@@ -200,6 +200,22 @@ with st.sidebar:
     show_boxes = st.toggle("Show OCR boxes", value=True)
     auto_save = st.toggle("Auto-save to history", value=True)
     st.divider()
+    # ── User identity + plan / usage (freemium) ──
+    st.markdown("### 👤 Account")
+    email = st.text_input("Your email", value=st.session_state.get("email", ""),
+                          placeholder="you@example.com", key="email_in")
+    st.session_state["email"] = email or "guest@invoiceiq.app"
+    user_email = st.session_state["email"]
+    user_plan = db.get_plan(user_email)
+    used = db.get_usage(user_email)
+    pl = billing.plan(user_plan)
+    st.markdown(f"**Plan:** {pl.name}  ·  **Usage:** {used} this month")
+    if pl.monthly_quota >= 0:
+        st.progress(min(1.0, used / pl.monthly_quota) if pl.monthly_quota else 0.0,
+                    text=f"{billing.remaining(user_plan, used)} of {pl.monthly_quota}")
+    else:
+        st.caption("♾️ Unlimited")
+    st.divider()
     s = db.stats()
     st.markdown("### 💾 Stored")
     st.caption(f"{s['count']} invoices · total {s['total']:,.0f} · tax {s['tax']:,.0f}")
@@ -250,15 +266,32 @@ def status_pill(report):
 
 db.init_db()
 IQ_AVATAR = make_iq_avatar()
-tab_parse, tab_batch, tab_history, tab_analytics, tab_compare = st.tabs(
-    ["🚀  Parse", "📦  Batch", "🗂️  History", "📈  Analytics", "⚖️  Compare"]
+
+
+def quota_guard(n: int = 1) -> bool:
+    """Return True if the user may process n more invoices, else show upgrade CTA."""
+    if billing.can_process(user_plan, used):
+        return True
+    st.error(f"🚀 You've hit your **{billing.plan(user_plan).name}** plan limit "
+             f"({billing.plan(user_plan).monthly_quota}/month). Upgrade to keep parsing.")
+    link = billing.payment_link("pro", user_email)
+    if link:
+        st.link_button("⭐ Upgrade to Pro — ₹499/mo", link, type="primary")
+    else:
+        st.info("See the 💎 Pricing tab to upgrade.")
+    return False
+
+
+tab_parse, tab_batch, tab_history, tab_analytics, tab_compare, tab_pricing = st.tabs(
+    ["🚀  Parse", "📦  Batch", "🗂️  History", "📈  Analytics", "⚖️  Compare", "💎  Pricing"]
 )
 
 # ------------------------------------------------------------------ PARSE ----
 with tab_parse:
     up = st.file_uploader("Upload an invoice / receipt (image or PDF)",
                           type=UPLOAD_TYPES, key="parse_up")
-    if up:
+    if up and quota_guard():
+        db.add_usage(user_email, 1)
         images = load_images(up)
         page = 0
         if len(images) > 1:
@@ -324,12 +357,19 @@ with tab_batch:
     st.markdown("Upload **multiple** invoices/PDFs → validated combined table + Excel/CSV, auto-saved to history.")
     ups = st.file_uploader("Upload invoices", type=UPLOAD_TYPES,
                            accept_multiple_files=True, key="batch_up")
-    if ups and st.button("▶️  Process batch", type="primary"):
+    if ups:
+        remaining_q = billing.plan(user_plan).monthly_quota
+        if remaining_q >= 0 and len(ups) > (remaining_q - used):
+            st.warning(f"⚠️ Your **{billing.plan(user_plan).name}** plan has "
+                       f"**{max(0, remaining_q - used)}** invoices left this month, but you "
+                       f"uploaded {len(ups)}. Upgrade in the 💎 Pricing tab for more.")
+    if ups and quota_guard(len(ups)) and st.button("▶️  Process batch", type="primary"):
         summary_rows, item_rows = [], []
         prog = st.progress(0.0)
         for i, f in enumerate(ups):
             for pno, img in enumerate(load_images(f), 1):
                 inv, _, secs, report, _ = analyze(img, f.name)
+                db.add_usage(user_email, 1)
                 row = {"file": f.name, "status": report["status"],
                        "flags": "; ".join(report["flags"])}
                 row.update({k: v for k, v in inv.items() if k != "line_items"})
@@ -439,6 +479,58 @@ with tab_compare:
             st.caption("💡 Mention this benchmark in interviews — shows you evaluated trade-offs.")
     else:
         st.info("👆 Upload an image to benchmark all engines side-by-side.")
+
+# ---------------------------------------------------------------- PRICING ----
+with tab_pricing:
+    st.subheader("💎 Simple, transparent pricing")
+    st.caption(f"You're on the **{billing.plan(user_plan).name}** plan · "
+               f"{used} invoices used this month · {billing.remaining(user_plan, used)}")
+    cols = st.columns(3)
+    for col, key in zip(cols, ["free", "pro", "business"]):
+        p = billing.plan(key)
+        with col:
+            border = "2px solid #6C5CE7" if p.highlight else "1px solid #2a2e3e"
+            tag = "<span class='pill ok'>Most popular</span>" if p.highlight else ""
+            price = "Free" if p.price_inr == 0 else f"₹{p.price_inr}<span style='font-size:.8rem'>/mo</span>"
+            feats = "".join(f"<li>{f}</li>" for f in p.features)
+            st.markdown(
+                f"""<div style="background:#1A1D29; border:{border}; border-radius:16px;
+                padding:1.2rem; min-height:330px;">
+                <h3 style="margin:0;">{p.name} {tag}</h3>
+                <div style="font-size:1.9rem; font-weight:800; margin:.4rem 0;">{price}</div>
+                <ul style="color:#aeb3c6; font-size:.86rem; padding-left:1.1rem; line-height:1.7;">{feats}</ul>
+                </div>""",
+                unsafe_allow_html=True,
+            )
+            if key == "free":
+                st.button("Current plan" if user_plan == "free" else "Downgrade",
+                          key="pay_free", use_container_width=True, disabled=user_plan == "free")
+            else:
+                if user_plan == key:
+                    st.success("✅ Active plan")
+                else:
+                    link = billing.payment_link(key, user_email)
+                    if link:
+                        st.link_button(f"⭐ Upgrade — ₹{p.price_inr}/mo", link,
+                                       type="primary", use_container_width=True)
+                    else:
+                        # demo mode (no Razorpay key yet): simulate upgrade
+                        if st.button(f"⭐ Get {p.name} — ₹{p.price_inr}/mo",
+                                     key=f"pay_{key}", type="primary", use_container_width=True):
+                            db.set_plan(user_email, key)
+                            st.success(f"🎉 Upgraded to {p.name}! (demo) Refresh to see new limits.")
+                            st.rerun()
+    st.divider()
+    st.caption("💳 Payments via **Razorpay** (free to set up). Add `RAZORPAY_PAYMENT_LINK_PRO` / "
+               "`RAZORPAY_PAYMENT_LINK_BUSINESS` env vars (or API keys) to enable real "
+               "checkout — until then, upgrade buttons work in demo mode.")
+    with st.expander("💡 How this makes money"):
+        st.markdown(
+            "- **Freemium**: free tier hooks users, paid tiers unlock volume & features.\n"
+            "- **No paid dependency**: runs fully on free, open-source OCR — zero per-invoice cost to you.\n"
+            "- **Razorpay** only takes a small fee *per successful payment* (no monthly cost).\n"
+            "- Sell to **freelancers, CA firms, small businesses** who hate manual data entry."
+        )
 
 
 # ══════════════ Floating IQ chat widget (bottom-right, all pages) ══════════
