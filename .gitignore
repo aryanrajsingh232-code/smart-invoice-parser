@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+.DS_Store
+*.log
+.paddlex/
+output/
+invoices.db
+sample_data/_*.png

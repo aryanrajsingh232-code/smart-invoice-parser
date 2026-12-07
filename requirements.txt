@@ -1,0 +1,27 @@
+# Core app
+streamlit>=1.30
+pandas>=2.0
+pillow>=10.0
+numpy>=1.24
+openpyxl>=3.1
+pymupdf>=1.24
+
+# OCR engine (lightweight ONNX — works great on free tiers, this is the default)
+rapidocr-onnxruntime>=1.3
+
+# ---- Optional heavier engines (uncomment if your host has the RAM/disk) ----
+# EasyOCR  : multi-language (80+ scripts). Pulls in torch (~1GB) — may exceed
+#            free-tier limits, so it's optional.
+# easyocr>=1.7
+
+# GOT-OCR  : handwriting specialist. Downloads a ~1.4GB transformer model.
+# transformers>=4.40
+# torch>=2.0
+# opencv-python>=4.8
+
+# PaddleOCR is heavy; enable it only if your host has the resources.
+# paddleocr>=3.0
+# paddlepaddle>=3.0
+
+# Optional: LLM-based extraction (set OPENAI_API_KEY to enable)
+# openai>=1.0
