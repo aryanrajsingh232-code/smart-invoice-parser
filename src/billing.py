@@ -56,7 +56,15 @@ def plan(key: str) -> Plan:
     return PLANS.get(key, PLANS["free"])
 
 
+def enforce_quota() -> bool:
+    """Quota limits are OFF by default so the public/portfolio demo is fully usable.
+    Flip BILLING_ENFORCE=1 (env) once you have real paying customers."""
+    return os.getenv("BILLING_ENFORCE", "0") == "1"
+
+
 def can_process(plan_key: str, used_this_month: int) -> bool:
+    if not enforce_quota():
+        return True  # demo mode: never block anyone
     q = plan(plan_key).monthly_quota
     return q < 0 or used_this_month < q
 

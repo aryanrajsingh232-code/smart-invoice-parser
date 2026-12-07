@@ -357,7 +357,7 @@ with tab_batch:
     st.markdown("Upload **multiple** invoices/PDFs → validated combined table + Excel/CSV, auto-saved to history.")
     ups = st.file_uploader("Upload invoices", type=UPLOAD_TYPES,
                            accept_multiple_files=True, key="batch_up")
-    if ups:
+    if ups and billing.enforce_quota():
         remaining_q = billing.plan(user_plan).monthly_quota
         if remaining_q >= 0 and len(ups) > (remaining_q - used):
             st.warning(f"⚠️ Your **{billing.plan(user_plan).name}** plan has "
@@ -483,6 +483,10 @@ with tab_compare:
 # ---------------------------------------------------------------- PRICING ----
 with tab_pricing:
     st.subheader("💎 Simple, transparent pricing")
+    if not billing.enforce_quota():
+        st.success("🎁 **Demo mode** — everything is unlimited & free right now. "
+                   "(Pricing below shows the business model; limits activate only when "
+                   "`BILLING_ENFORCE=1` is set for real customers.)")
     st.caption(f"You're on the **{billing.plan(user_plan).name}** plan · "
                f"{used} invoices used this month · {billing.remaining(user_plan, used)}")
     cols = st.columns(3)
