@@ -51,6 +51,13 @@ smart-invoice-parser/
 └── README.md
 ```
 
+## 🔐 Authentication (Google OAuth)
+Optional **Sign in with Google** using Streamlit's native OIDC login
+(`st.login` / `st.user`). It activates automatically when OAuth is configured:
+copy `.streamlit/secrets.toml.example` → `.streamlit/secrets.toml` and add your
+Google OAuth client ID/secret. Without config, the app runs in demo mode with a
+manual-email identity — so it works out of the box for portfolio demos.
+
 ## 💎 Monetization (freemium SaaS)
 Built-in billing layer with **zero paid dependency** — runs entirely on free,
 open-source OCR, so there's no per-invoice cost to you:

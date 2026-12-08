@@ -119,6 +119,17 @@ ENGINES = list_engines() or ["PaddleOCR"]
 default_idx = ENGINES.index("RapidOCR") if "RapidOCR" in ENGINES else 0
 
 
+# ─── Google authentication (optional — enabled only when OAuth is configured) ───
+def _auth_enabled() -> bool:
+    try:
+        return "auth" in st.secrets
+    except Exception:
+        return False
+
+
+AUTH_ENABLED = _auth_enabled()
+
+
 # ─── First-visit welcome popup: how to pick the right OCR engine ───
 @st.dialog("👋 Welcome to InvoiceIQ — pick the right engine")
 def _welcome():
@@ -202,10 +213,31 @@ with st.sidebar:
     st.divider()
     # ── User identity + plan / usage (freemium) ──
     st.markdown("### 👤 Account")
-    email = st.text_input("Your email", value=st.session_state.get("email", ""),
-                          placeholder="you@example.com", key="email_in")
-    st.session_state["email"] = email or "guest@invoiceiq.app"
-    user_email = st.session_state["email"]
+    if AUTH_ENABLED and getattr(st.user, "is_logged_in", False):
+        # Signed in with Google
+        name = getattr(st.user, "name", "") or getattr(st.user, "email", "User")
+        user_email = getattr(st.user, "email", "user@google.com")
+        pic = getattr(st.user, "picture", None)
+        ca, cb = st.columns([1, 3])
+        if pic:
+            ca.image(pic, width=42)
+        cb.markdown(f"**{name}**  \n<span style='font-size:.78rem;color:#9aa0b4'>{user_email}</span>",
+                    unsafe_allow_html=True)
+        if st.button("🚪  Log out", use_container_width=True):
+            st.logout()
+    elif AUTH_ENABLED:
+        # Auth configured but not logged in
+        st.caption("Sign in to save your invoices & plan.")
+        if st.button("🔑  Sign in with Google", type="primary", use_container_width=True):
+            st.login("google")
+        user_email = "guest@invoiceiq.app"
+    else:
+        # Demo mode: no OAuth configured → manual email
+        email = st.text_input("Your email", value=st.session_state.get("email", ""),
+                              placeholder="you@example.com", key="email_in")
+        st.session_state["email"] = email or "guest@invoiceiq.app"
+        user_email = st.session_state["email"]
+        st.caption("💡 Google login activates when OAuth is configured (see secrets.toml.example).")
     user_plan = db.get_plan(user_email)
     used = db.get_usage(user_email)
     pl = billing.plan(user_plan)

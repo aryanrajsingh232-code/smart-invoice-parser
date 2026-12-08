@@ -8,3 +8,4 @@ venv/
 output/
 invoices.db
 sample_data/_*.png
+.streamlit/secrets.toml

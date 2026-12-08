@@ -1,5 +1,6 @@
 # Core app
-streamlit>=1.30
+streamlit>=1.42          # native OIDC login (st.login/st.user) needs >=1.42
+Authlib>=1.3             # required by Streamlit's Google OAuth login
 pandas>=2.0
 pillow>=10.0
 numpy>=1.24
